@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TaskFlow Board</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark">T</div>
+        <div>
+          <p class="eyebrow">Project workspace</p>
+          <h1>TaskFlow Board</h1>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="ghost-btn">Share</button>
+        <button id="new-task-button" class="primary-btn">+ New task</button>
+      </div>
+    </header>
+
+    <main class="board-shell">
+      <section class="board-info">
+        <div>
+          <p class="eyebrow">Current sprint</p>
+          <h2>Product launch prep</h2>
+        </div>
+        <div class="info-badges">
+          <span>12 tasks</span>
+          <span>4 members</span>
+          <span>72% done</span>
+        </div>
+      </section>
+
+      <section id="board" class="board-columns" aria-label="Kanban board"></section>
+    </main>
+
+    <div id="create-task-modal" class="modal" role="dialog" aria-modal="true" aria-label="Create task">
+      <div class="modal-panel">
+        <form class="modal-form">
+          <h3>Create task</h3>
+          <label class="modal-label">Task name
+            <input id="task-title" name="title" type="text" required />
+          </label>
+
+          <div class="modal-label">Tag
+            <div class="tag-options" id="task-tag">
+              <button type="button" class="tag-option" data-value="none">— No tag —</button>
+              <button type="button" class="tag-option" data-value="Design">Design</button>
+              <button type="button" class="tag-option" data-value="Research">Research</button>
+              <button type="button" class="tag-option" data-value="Frontend">Frontend</button>
+              <button type="button" class="tag-option" data-value="Testing">Testing</button>
+              <button type="button" class="tag-option" data-value="Marketing">Marketing</button>
+              <button type="button" class="tag-option" data-value="custom">Create custom…</button>
+            </div>
+          </div>
+
+          <input id="custom-tag" name="customTag" placeholder="Custom tag" style="display:none" />
+
+          <div class="modal-actions">
+            <button type="button" class="ghost-btn modal-cancel">Cancel</button>
+            <button type="submit" class="primary-btn">Add task</button>
+          </div>
+        </form>
+      </div>
+    </div>
+    <script src="script.js"></script>
+  </body>
+</html>
