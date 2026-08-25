@@ -33,3 +33,89 @@ Teams, departments and organisations managing larger or more complex projects an
 Target users
 
 Teams, departments and organisations, especially where projects have many stages, people and dependencies.
+
+
+
+
+
+
+
+
+Task Dependencies
+
+What they are:
+Task dependencies show that one task relies on another task being completed first. They are useful when tasks need to happen in a specific order.
+
+How they work:
+A user connects two tasks and specifies the relationship between them. For example:
+
+Design website → Develop website → Test website → Launch website
+
+The development task cannot properly begin until the design is completed. The system can show these relationships and notify users when a task they depend on is completed or delayed.
+
+What they are needed for:
+Dependencies help teams understand the order in which work needs to happen. They prevent people from starting tasks too early and make it easier for project managers to identify delays that could affect other tasks.
+
+
+
+
+
+
+Automations
+
+What they are:
+Automations are actions that happen automatically when a specific event or condition occurs. They reduce the amount of repetitive manual work users have to do.
+
+How they work:
+Usually, users create a simple “when this happens → do this” rule.
+
+For example:
+
+When a task is moved to Completed → automatically assign the next task to another team member.
+
+Other examples include:
+
+When a task is created → assign it to a specific person.
+When a deadline is approaching → send a notification.
+When a task is completed → move another task to “In Progress”.
+Every Monday → create a recurring task.
+
+What they are needed for:
+Automations save time and reduce human error. They are especially useful for repetitive workflows where the same actions happen regularly.
+
+
+
+
+
+
+
+Workload
+
+What it is:
+Workload shows how much work has been assigned to each person or team. It helps managers understand whether work is distributed fairly.
+
+How it works:
+The system collects information about assigned tasks, deadlines, estimated effort or working hours. It can then display each person's workload.
+
+
+for example it could show a table with each person and how much tasks they have and approximate time for them to finish the tasks
+
+A manager can quickly see that John may have too much work compared with the rest of the team.
+
+
+
+
+Reporting
+
+the system collects various data like: Completed tasks, overdue tasks, deadlines, time spend on tasks and produces a chart or a graph using the data.
+
+
+Goals
+
+What they are:
+Goals represent the larger objectives that an organisation, team or individual wants to achieve. They connect everyday tasks to a bigger purpose.
+
+How they work:
+A goal can be created and then connected to projects or tasks that contribute towards achieving it.
+
+
