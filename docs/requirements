@@ -1,0 +1,47 @@
+
+
+
+## User Requirements
+
+1. Users should be able to view all project tasks on one board.
+2. Users should be able to create tasks with a name, description, and responsible person.
+3. Users should be able to organise tasks into stages, such as To Do, In Progress, Review, and Done.
+4. Users should be able to create and rename stages to match their workflow.
+5. Users should be able to move tasks between stages using drag and drop.
+6. Users should be able to identify the person responsible for each task.
+7. Users should be able to see the current progress of the project at a glance.
+8. Users should be able to add, edit, and remove tasks when project requirements change.
+9. Users should be able to use the board on desktop and mobile screen sizes.
+
+## Functional Requirements
+
+### Task Management
+
+1. The system shall allow a user to create a task.
+2. Each task shall contain a name, description, and responsible user.
+3. The system shall allow a user to view the details of a task.
+4. The system shall allow a user to edit a task's name, description, and responsible user.
+5. The system shall allow a user to delete a task.
+6. The system shall display each task in its current stage.
+
+### Stage Management
+
+7. The system shall display tasks in separate stage columns.
+8. The system shall allow a user to create a stage.
+9. The system shall allow a user to rename a stage.
+10. The system shall allow a user to delete a stage after handling any tasks assigned to it.
+11. The system shall display the number of tasks in each stage.
+
+### Task Movement
+
+12. The system shall allow a user to drag a task from one stage to another.
+13. The system shall update the task's stage after a successful move.
+14. The system shall update the task count for both the source and destination stages after a move.
+
+### Board Access and Feedback
+
+15. The system shall display the board when the main board page is opened.
+16. The system shall provide controls for adding a new task.
+17. The system shall provide clear feedback when a task is created, edited, deleted, or moved.
+18. The system shall prevent tasks from being saved without a task name.
+19. The system shall preserve board data when the page is refreshed.
