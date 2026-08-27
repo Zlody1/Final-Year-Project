@@ -41,36 +41,88 @@
         </div>
       </section>
 
+      <div class="board-toolbar">
+        <p class="board-hint">Organise your work into stages</p>
+        <button id="new-stage-button" class="ghost-btn" type="button">+ New stage</button>
+      </div>
+
       <section id="board" class="board-columns" aria-label="Kanban board"></section>
     </main>
 
     <div id="create-task-modal" class="modal" role="dialog" aria-modal="true" aria-label="Create task">
       <div class="modal-panel">
         <form class="modal-form">
-          <h3>Create task</h3>
+          <div class="modal-heading">
+            <p class="eyebrow">Task editor</p>
+            <h3 id="task-modal-title">Create task</h3>
+          </div>
           <label class="modal-label">Task name
             <input id="task-title" name="title" type="text" required />
           </label>
 
-          <div class="modal-label">Tag
-            <div class="tag-options" id="task-tag">
-              <button type="button" class="tag-option" data-value="none">— No tag —</button>
-              <button type="button" class="tag-option" data-value="Design">Design</button>
-              <button type="button" class="tag-option" data-value="Research">Research</button>
-              <button type="button" class="tag-option" data-value="Frontend">Frontend</button>
-              <button type="button" class="tag-option" data-value="Testing">Testing</button>
-              <button type="button" class="tag-option" data-value="Marketing">Marketing</button>
-              <button type="button" class="tag-option" data-value="custom">Create custom…</button>
-            </div>
-          </div>
+          <label class="modal-label">Description
+            <textarea id="task-description" name="description" rows="4" placeholder="Describe the task"></textarea>
+          </label>
 
-          <input id="custom-tag" name="customTag" placeholder="Custom tag" style="display:none" />
+          <label class="modal-label">Responsible user
+            <input id="task-responsible" name="responsible" type="text" placeholder="Enter a name" required />
+          </label>
 
           <div class="modal-actions">
             <button type="button" class="ghost-btn modal-cancel">Cancel</button>
-            <button type="submit" class="primary-btn">Add task</button>
+            <button id="task-submit-button" type="submit" class="primary-btn">Add task</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div id="create-stage-modal" class="modal" role="dialog" aria-modal="true" aria-label="Create stage">
+      <div class="modal-panel">
+        <form class="stage-form">
+          <div class="modal-heading">
+            <p class="eyebrow">Stage settings</p>
+            <h3 id="stage-modal-title">Create stage</h3>
+          </div>
+          <label class="modal-label">Stage name
+            <input id="stage-title" name="stageTitle" type="text" placeholder="e.g. Blocked" required />
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="ghost-btn stage-cancel">Cancel</button>
+            <button id="stage-submit-button" type="submit" class="primary-btn">Add stage</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="task-details-modal" class="modal" role="dialog" aria-modal="true" aria-label="Task details">
+      <div class="modal-panel details-panel">
+        <div class="details-header">
+          <div>
+            <p class="eyebrow">Task details</p>
+            <span class="details-subtitle">Double-clicked task</span>
+          </div>
+          <button type="button" class="icon-btn details-close" aria-label="Close task details">&times;</button>
+        </div>
+        <h3 id="details-title"></h3>
+        <dl class="task-details">
+          <div>
+            <dt>Responsible user</dt>
+            <dd id="details-responsible"></dd>
+          </div>
+          <div>
+            <dt>Stage</dt>
+            <dd id="details-stage"></dd>
+          </div>
+          <div>
+            <dt>Description</dt>
+            <dd id="details-description"></dd>
+          </div>
+        </dl>
+        <div class="details-actions">
+          <button id="edit-task-button" type="button" class="primary-btn">Edit task</button>
+          <button id="delete-task-button" type="button" class="ghost-btn delete-task-btn">Delete task</button>
+          <button type="button" class="ghost-btn details-close">Close</button>
+        </div>
       </div>
     </div>
     <script src="script.js"></script>
