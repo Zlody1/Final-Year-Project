@@ -45,3 +45,168 @@
 17. [NOT FULFILLED] The system shall provide clear feedback when a task is created, edited, deleted, or moved.
 18. [FULFILLED] The system shall prevent tasks from being saved without a task name.
 19. [FULFILLED] The system shall preserve board data when the page is refreshed.
+
+
+
+
+ideas:
+A task can be a part of a large task
+task dependancy
+Ai assistance
+deadlines,sprints
+
+
+
+
+
+## Optional Requirements for Consideration
+
+The following requirements are proposed ideas only. They are not currently part of
+the confirmed requirements and can be reviewed, selected, or removed later.
+
+### Task Structure and Organisation
+
+1. The system could allow a task to contain smaller subtasks.
+2. The system could display the completion progress of a parent task based on its subtasks.
+3. The system could allow users to mark individual subtasks as complete.
+4. The system could allow users to assign different people to subtasks.
+5. The system could allow users to add labels or tags to tasks.
+6. The system could allow users to filter tasks by label or tag.
+7. The system could allow users to search for tasks by name or description.
+8. The system could allow users to sort tasks by deadline, priority, assignee, or creation date.
+9. The system could allow users to set a priority level for each task.
+10. The system could display a visual indicator for high-priority tasks.
+11. The system could allow users to add notes or comments to a task.
+12. The system could allow users to attach links or reference documents to a task.
+13. The system could allow users to duplicate an existing task.
+14. The system could allow users to archive tasks without permanently deleting them.
+15. The system could allow users to restore archived tasks.
+16. The system could allow users to mark a task as blocked.
+17. The system could allow users to record the reason why a task is blocked.
+18. The system could allow users to pin important tasks to the top of a stage.
+19. The system could allow users to customise the colour of a task or label.
+20. The system could allow users to add a unique reference number to each task.
+
+### Dependencies and Planning
+
+21. The system could allow users to create dependencies between tasks.
+22. The system could display which tasks are blocking another task.
+23. The system could warn users when they attempt to move a task before its dependencies are complete.
+24. The system could allow users to remove or update task dependencies.
+25. The system could display a dependency map for the project.
+26. The system could allow users to set an estimated duration for a task.
+27. The system could allow users to record the actual time spent on a task.
+28. The system could compare estimated time with actual time spent.
+29. The system could allow users to add a start date and deadline to a task.
+30. The system could highlight overdue tasks.
+31. The system could notify users when a task deadline is approaching.
+32. The system could allow users to set recurring tasks.
+33. The system could allow users to create milestones for significant project outcomes.
+34. The system could display milestone progress on the board.
+35. The system could provide a calendar view of tasks and deadlines.
+36. The system could provide a timeline or Gantt-style view of project tasks.
+
+### Sprints and Project Progress
+
+37. The system could allow users to create and name sprints.
+38. The system could allow users to set a start date and end date for each sprint.
+39. The system could allow users to assign tasks to a sprint.
+40. The system could allow users to move unfinished tasks into a future sprint.
+41. The system could allow users to close a sprint and review its outcome.
+42. The system could display the number of completed, active, and remaining tasks in a sprint.
+43. The system could display a sprint progress chart.
+44. The system could allow users to set a sprint goal.
+45. The system could show whether the sprint goal has been achieved.
+46. The system could calculate a basic project completion percentage.
+47. The system could display a summary of overdue, blocked, and completed tasks.
+48. The system could display project progress using charts or graphs.
+49. The system could provide a dashboard containing key project statistics.
+50. The system could allow users to export a project progress report.
+
+### Users and Collaboration
+
+51. The system could allow multiple users to access the same project board.
+52. The system could allow users to create accounts and sign in securely.
+53. The system could allow an administrator to invite users to a project.
+54. The system could allow an administrator to remove users from a project.
+55. The system could allow project administrators to assign user roles and permissions.
+56. The system could restrict board editing to authorised users.
+57. The system could notify an assigned user when a task is created or reassigned.
+58. The system could notify users when someone comments on one of their tasks.
+59. The system could allow users to mention another user in a task comment.
+60. The system could show which user made the most recent change to a task.
+61. The system could display an activity history for the project board.
+62. The system could allow users to undo recent board changes.
+63. The system could support real-time updates when another user changes the board.
+64. The system could allow users to share a read-only link to a project board.
+
+### AI Assistance
+
+65. The system could use AI to suggest a clearer task title from a task description.
+66. The system could use AI to generate a short task description from a task title.
+67. The system could use AI to break a large task into suggested subtasks.
+68. The system could use AI to suggest a suitable stage for a newly created task.
+69. The system could use AI to suggest task priorities based on the task description.
+70. The system could use AI to identify possible dependencies between tasks.
+71. The system could use AI to identify tasks that may be overdue or at risk.
+72. The system could use AI to summarise the current project progress.
+73. The system could use AI to suggest a realistic deadline based on task estimates.
+74. The system could allow users to accept, edit, or reject AI-generated suggestions.
+75. The system could clearly identify content that was generated by AI.
+76. The system could require user confirmation before AI suggestions change board data.
+
+### Board Customisation
+
+77. The system could allow users to reorder stage columns.
+78. The system could allow users to choose whether completed tasks remain visible.
+79. The system could allow users to collapse or expand stage columns.
+80. The system could allow users to set a task limit for a stage.
+81. The system could warn users when a stage contains more tasks than its limit.
+82. The system could allow users to create reusable board templates.
+83. The system could provide default templates for common project workflows.
+84. The system could allow users to switch between compact and detailed task views.
+85. The system could allow users to customise which task fields are visible on the board.
+86. The system could support a light theme and a dark theme.
+87. The system could remember each user's board display preferences.
+
+### Data Management and Reliability
+
+88. The system could allow users to export board data as a JSON or CSV file.
+89. The system could allow users to import board data from a supported file format.
+90. The system could create automatic backups of project data.
+91. The system could allow users to restore the board from a previous backup.
+92. The system could validate imported data before adding it to the board.
+93. The system could warn users before a destructive action is completed.
+94. The system could prevent accidental loss of unsaved task changes.
+95. The system could display a clear message when board data cannot be saved.
+96. The system could continue to allow users to view cached board data when temporarily offline.
+97. The system could synchronise changes made while offline after the connection is restored.
+98. The system could support separate boards for different projects.
+99. The system could allow users to rename, duplicate, archive, and delete projects.
+100. The system could display the date and time when a board was last updated.
+
+### Accessibility and Usability
+
+101. The system could support keyboard navigation for all main board actions.
+102. The system could provide a keyboard-accessible alternative to drag and drop.
+103. The system could provide suitable labels for controls used with screen readers.
+104. The system could maintain sufficient colour contrast for text and controls.
+105. The system could avoid using colour as the only way to communicate task status.
+106. The system could display validation messages beside the relevant form fields.
+107. The system could preserve a user's scroll position after a task is edited.
+108. The system could provide an onboarding walkthrough for first-time users.
+109. The system could provide empty-state messages when a stage has no tasks.
+110. The system could provide a confirmation message after each successful action.
+111. The system could provide an error message when an action fails.
+112. The system could allow users to use the board effectively on small mobile screens.
+113. The system could support touch-based task movement on compatible devices.
+114. The system could provide a responsive layout for tablets and desktop screens.
+
+### Testing and Security
+
+115. The system could automatically test task creation, editing, deletion, and movement.
+116. The system could automatically test stage creation, renaming, and deletion.
+117. The system could validate and sanitise user-entered task content.
+118. The system could protect project data from unauthorised access.
+119. The system could securely store user authentication information.
+120. The system could automatically sign out inactive users after a configurable period.

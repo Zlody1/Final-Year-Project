@@ -1,5 +1,13 @@
 const board = document.getElementById('board');
-const storageKey = 'taskflow-board-state';
+const storageKey = 'taskflow-boards';
+const legacyStorageKey = 'taskflow-board-state';
+const accountStorageKey = 'taskflow-account';
+const usersStorageKey = 'taskflow-users';
+const localOwnerId = 'local-owner';
+let boards = [];
+let currentUser = null;
+let users = [];
+let activeBoardId = null;
 let draggedCardId = null;
 let draggedCardColumn = null;
 let currentDropTarget = null;
@@ -39,25 +47,229 @@ const initialColumns = [
   },
 ];
 
-function loadBoard() {
+function createDefaultBoard() {
+  return { id: `board-${Date.now()}`, name: 'Product launch prep', ownerId: localOwnerId, joinCode: createJoinCode(), columns: initialColumns };
+}
+
+function createJoinCode() {
+  return `JOIN-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+}
+
+function getCurrentOwnerId() {
+  return currentUser?.id || localOwnerId;
+}
+
+function getUserName(userId) {
+  if (userId === localOwnerId) return currentUser?.name || 'You';
+  return users.find((user) => user.id === userId)?.name || 'Board member';
+}
+
+function getBoardMembers(activeBoard) {
+  const memberIds = [activeBoard.ownerId, ...(activeBoard.joinedBy || [])];
+  return [...new Set(memberIds)].map((id) => ({ id, name: getUserName(id) }));
+}
+
+function populateResponsibleUsers(selectedName = '') {
+  const select = document.getElementById('task-responsible');
+  const activeBoard = getActiveBoard();
+  if (!select || !activeBoard) return;
+  const members = getBoardMembers(activeBoard);
+  select.innerHTML = '';
+  members.forEach((member) => {
+    const option = document.createElement('option');
+    option.value = member.name;
+    option.textContent = member.name;
+    select.appendChild(option);
+  });
+  if (selectedName && !members.some((member) => member.name === selectedName)) {
+    const previousOption = document.createElement('option');
+    previousOption.value = selectedName;
+    previousOption.textContent = `${selectedName} (previous assignment)`;
+    select.appendChild(previousOption);
+  }
+  select.value = selectedName || getUserName(getCurrentOwnerId());
+}
+
+function loadBoards() {
   try {
-    const savedBoard = JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(savedBoard) && savedBoard.every((column) => column.id && column.title && Array.isArray(column.cards))) {
-      initialColumns.splice(0, initialColumns.length, ...savedBoard);
+    currentUser = JSON.parse(localStorage.getItem(accountStorageKey)) || null;
+    users = JSON.parse(localStorage.getItem(usersStorageKey)) || [];
+    if (currentUser && !users.some((user) => user.id === currentUser.id)) users.push(currentUser);
+    const savedBoards = JSON.parse(localStorage.getItem(storageKey));
+    if (Array.isArray(savedBoards) && savedBoards.every((item) => item.id && item.name && Array.isArray(item.columns))) {
+      boards = savedBoards.map((item) => ({
+        ...item,
+        ownerId: item.ownerId || localOwnerId,
+        joinCode: item.joinCode || createJoinCode(),
+        members: Array.isArray(item.members) ? item.members : [],
+      }));
+    } else {
+      const legacyBoard = JSON.parse(localStorage.getItem(legacyStorageKey));
+      boards = [legacyBoard ? { ...createDefaultBoard(), columns: legacyBoard } : createDefaultBoard()];
+      saveBoards();
     }
   } catch (error) {
     localStorage.removeItem(storageKey);
+    boards = [createDefaultBoard()];
   }
+  if (currentUser && boards.some((item) => item.ownerId === localOwnerId)) {
+    boards = boards.map((item) => item.ownerId === localOwnerId ? { ...item, ownerId: currentUser.id } : item);
+    saveBoards();
+  }
+  activeBoardId = boards[0]?.id || null;
+}
+
+function saveBoards() {
+  localStorage.setItem(storageKey, JSON.stringify(boards));
+}
+
+function getActiveBoard() {
+  return boards.find((item) => item.id === activeBoardId);
+}
+
+function getActiveColumns() {
+  return getActiveBoard()?.columns || [];
 }
 
 function saveBoard() {
-  localStorage.setItem(storageKey, JSON.stringify(initialColumns));
+  saveBoards();
+  renderBoardDirectory();
+}
+
+function renderBoardDirectory() {
+  const personalGrid = document.getElementById('personal-boards-grid');
+  const joinedGrid = document.getElementById('joined-boards-grid');
+  if (!personalGrid || !joinedGrid) return;
+  personalGrid.innerHTML = '';
+  joinedGrid.innerHTML = '';
+  const personalBoards = boards.filter((item) => item.ownerId === getCurrentOwnerId());
+  const joinedBoards = boards.filter((item) => item.ownerId !== getCurrentOwnerId() && (item.joinedBy || []).includes(getCurrentOwnerId()));
+
+  function renderEmpty(grid, message, actionLabel, actionId) {
+    grid.innerHTML = `<div class="empty-state"><strong>${message}</strong><span>Boards you create or join will appear here.</span><button class="ghost-btn empty-state-action" type="button" id="${actionId}">${actionLabel}</button></div>`;
+  }
+
+  function renderCards(grid, boardList, isPersonal) {
+    boardList.forEach((item) => {
+    const taskCount = item.columns.reduce((total, column) => total + column.cards.length, 0);
+    const card = document.createElement('article');
+    card.className = 'board-card';
+    card.innerHTML = `
+      <button class="board-card-open" type="button" data-open-board="${item.id}">
+        <span class="board-card-mark">${item.name.charAt(0).toUpperCase()}</span>
+        <span class="board-card-copy"><strong>${item.name}</strong><span>${taskCount} ${taskCount === 1 ? 'task' : 'tasks'} &middot; ${item.columns.length} stages</span></span>
+        <span class="board-card-arrow" aria-hidden="true">&rarr;</span>
+      </button>
+      <div class="board-card-footer">
+        <span class="board-code">${isPersonal ? `Invite: ${item.joinCode}` : 'Joined board'}</span>
+        <button class="delete-board-btn" type="button" data-${isPersonal ? 'delete' : 'leave'}-board="${item.id}">${isPersonal ? 'Delete' : 'Leave'}</button>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+  }
+
+  renderCards(personalGrid, personalBoards, true);
+  renderCards(joinedGrid, joinedBoards, false);
+  if (!personalBoards.length) renderEmpty(personalGrid, 'No personal boards yet', 'Create a board', 'empty-create-board');
+  if (!joinedBoards.length) renderEmpty(joinedGrid, 'No joined boards yet', 'Join a board', 'empty-join-board');
+
+  document.querySelectorAll('[data-open-board]').forEach((button) => button.addEventListener('click', () => openBoard(button.dataset.openBoard)));
+  document.querySelectorAll('[data-delete-board]').forEach((button) => button.addEventListener('click', () => deleteBoard(button.dataset.deleteBoard)));
+  document.querySelectorAll('[data-leave-board]').forEach((button) => button.addEventListener('click', () => leaveBoard(button.dataset.leaveBoard)));
+  document.getElementById('empty-create-board')?.addEventListener('click', showCreateBoardModal);
+  document.getElementById('empty-join-board')?.addEventListener('click', showJoinBoardModal);
+  document.getElementById('personal-board-count').textContent = personalBoards.length;
+  document.getElementById('joined-board-count').textContent = joinedBoards.length;
+}
+
+function openBoard(boardId) {
+  if (!boards.some((item) => item.id === boardId)) return;
+  activeBoardId = boardId;
+  document.getElementById('boards-home').classList.remove('active-view');
+  document.getElementById('board-view').classList.add('active-view');
+  renderBoard();
+}
+
+function showBoardsHome() {
+  document.getElementById('board-view').classList.remove('active-view');
+  document.getElementById('boards-home').classList.add('active-view');
+  renderBoardDirectory();
+}
+
+function deleteBoard(boardId) {
+  const boardToDelete = boards.find((item) => item.id === boardId);
+  if (!boardToDelete || !window.confirm(`Delete the board "${boardToDelete.name}"?`)) return;
+  boards = boards.filter((item) => item.id !== boardId);
+  if (activeBoardId === boardId) activeBoardId = boards[0]?.id || null;
+  saveBoards();
+  showBoardsHome();
+}
+
+function leaveBoard(boardId) {
+  const boardToLeave = boards.find((item) => item.id === boardId);
+  if (!boardToLeave || !window.confirm(`Leave the board "${boardToLeave.name}"?`)) return;
+  boards = boards.filter((item) => item.id !== boardId);
+  saveBoards();
+  showBoardsHome();
+}
+
+function showCreateBoardModal() {
+  const modal = document.getElementById('create-board-modal');
+  const input = document.getElementById('board-title');
+  input.value = '';
+  modal.classList.add('open');
+  setTimeout(() => input.focus(), 10);
+}
+
+function hideCreateBoardModal() {
+  document.getElementById('create-board-modal').classList.remove('open');
+}
+
+function renderAccount() {
+  const name = currentUser?.name || 'Sign in';
+  document.getElementById('account-name').textContent = name;
+  document.getElementById('account-initial').textContent = currentUser ? name.charAt(0).toUpperCase() : '?';
+  document.getElementById('welcome-title').textContent = currentUser ? `Welcome back, ${name.split(' ')[0]}` : 'Choose a board';
+}
+
+function showAccountModal() {
+  const modal = document.getElementById('account-modal');
+  const nameInput = document.getElementById('account-display-name');
+  const emailInput = document.getElementById('account-email');
+  document.getElementById('account-error').textContent = '';
+  nameInput.value = currentUser?.name || '';
+  emailInput.value = currentUser?.email || '';
+  document.getElementById('account-modal-title').textContent = currentUser ? 'Account settings' : 'Create an account';
+  document.getElementById('account-submit-button').textContent = currentUser ? 'Save changes' : 'Create account';
+  document.getElementById('sign-out-button').style.display = currentUser ? 'block' : 'none';
+  modal.classList.add('open');
+  setTimeout(() => nameInput.focus(), 10);
+}
+
+function hideAccountModal() {
+  document.getElementById('account-modal').classList.remove('open');
+}
+
+function showJoinBoardModal() {
+  const modal = document.getElementById('join-board-modal');
+  document.getElementById('join-board-code').value = '';
+  document.getElementById('join-board-error').textContent = '';
+  modal.classList.add('open');
+  setTimeout(() => document.getElementById('join-board-code').focus(), 10);
+}
+
+function hideJoinBoardModal() {
+  document.getElementById('join-board-modal').classList.remove('open');
 }
 
 function renderBoard() {
+  const activeBoard = getActiveBoard();
+  if (!activeBoard) return;
+  document.getElementById('active-board-title').textContent = activeBoard.name;
   board.innerHTML = '';
 
-  initialColumns.forEach((column) => {
+  getActiveColumns().forEach((column) => {
     const columnEl = document.createElement('section');
     columnEl.className = 'column';
     columnEl.dataset.columnId = column.id;
@@ -147,15 +359,16 @@ function attachEvents() {
 }
 
 function deleteStage(columnId) {
-  const column = initialColumns.find((item) => item.id === columnId);
+  const column = getActiveColumns().find((item) => item.id === columnId);
   if (!column) return;
   if (column.cards.length > 0) {
     window.alert('Move all tasks out of this stage before deleting it.');
     return;
   }
   if (!window.confirm(`Delete the ${column.title} stage?`)) return;
-  const columnIndex = initialColumns.indexOf(column);
-  initialColumns.splice(columnIndex, 1);
+  const columns = getActiveColumns();
+  const columnIndex = columns.indexOf(column);
+  columns.splice(columnIndex, 1);
   saveBoard();
   renderBoard();
 }
@@ -170,15 +383,14 @@ function showCreateTaskModal(columnId = 'todo') {
   modal.querySelector('#task-submit-button').textContent = 'Add task';
   const titleInput = modal.querySelector('#task-title');
   const descriptionInput = modal.querySelector('#task-description');
-  const responsibleInput = modal.querySelector('#task-responsible');
   titleInput.value = '';
   descriptionInput.value = '';
-  responsibleInput.value = '';
+  populateResponsibleUsers();
   setTimeout(() => titleInput.focus(), 10);
 }
 
 function showEditTaskModal(cardId) {
-  const column = initialColumns.find((item) => item.cards.some((card) => String(card.id) === String(cardId)));
+  const column = getActiveColumns().find((item) => item.cards.some((card) => String(card.id) === String(cardId)));
   const card = column?.cards.find((item) => String(item.id) === String(cardId));
   const modal = document.getElementById('create-task-modal');
   if (!card || !column || !modal) return;
@@ -191,12 +403,12 @@ function showEditTaskModal(cardId) {
   modal.querySelector('#task-submit-button').textContent = 'Save changes';
   modal.querySelector('#task-title').value = card.title;
   modal.querySelector('#task-description').value = card.description || '';
-  modal.querySelector('#task-responsible').value = card.responsible || '';
+  populateResponsibleUsers(card.responsible || '');
   setTimeout(() => modal.querySelector('#task-title').focus(), 10);
 }
 
 function deleteTask(cardId) {
-  const column = initialColumns.find((item) => item.cards.some((card) => String(card.id) === String(cardId)));
+  const column = getActiveColumns().find((item) => item.cards.some((card) => String(card.id) === String(cardId)));
   const card = column?.cards.find((item) => String(item.id) === String(cardId));
   if (!card || !column || !window.confirm(`Delete the task "${card.title}"?`)) return;
 
@@ -225,7 +437,7 @@ function showCreateStageModal() {
 }
 
 function showRenameStageModal(columnId) {
-  const column = initialColumns.find((item) => item.id === columnId);
+  const column = getActiveColumns().find((item) => item.id === columnId);
   const modal = document.getElementById('create-stage-modal');
   if (!column) return;
   modal.dataset.editStage = column.id;
@@ -243,6 +455,87 @@ function hideCreateStageModal() {
 }
 
 function init() {
+  const boardModal = document.getElementById('create-board-modal');
+  const boardForm = document.getElementById('board-form');
+  document.getElementById('new-board-button').addEventListener('click', showCreateBoardModal);
+  document.getElementById('home-button').addEventListener('click', showBoardsHome);
+  document.getElementById('back-to-boards').addEventListener('click', showBoardsHome);
+  boardModal.querySelector('.board-cancel').addEventListener('click', hideCreateBoardModal);
+  boardModal.addEventListener('click', (event) => {
+    if (event.target === boardModal) hideCreateBoardModal();
+  });
+  boardForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = document.getElementById('board-title').value.trim();
+    if (!name) return;
+    boards.push({
+      id: `board-${Date.now()}`,
+      name,
+      ownerId: getCurrentOwnerId(),
+      joinCode: createJoinCode(),
+      members: [],
+      columns: [
+        { id: 'todo', title: 'To do', cards: [] },
+        { id: 'progress', title: 'In progress', cards: [] },
+        { id: 'done', title: 'Done', cards: [] },
+      ],
+    });
+    saveBoards();
+    hideCreateBoardModal();
+    renderBoardDirectory();
+  });
+
+  document.getElementById('join-board-button').addEventListener('click', showJoinBoardModal);
+  const joinModal = document.getElementById('join-board-modal');
+  joinModal.querySelector('.join-cancel').addEventListener('click', hideJoinBoardModal);
+  joinModal.addEventListener('click', (event) => {
+    if (event.target === joinModal) hideJoinBoardModal();
+  });
+  document.getElementById('join-board-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const code = document.getElementById('join-board-code').value.trim().toUpperCase();
+    const matchedBoard = boards.find((item) => item.joinCode === code && item.ownerId !== getCurrentOwnerId());
+    const error = document.getElementById('join-board-error');
+    if (!matchedBoard) {
+      error.textContent = 'No board matches that invite code.';
+      return;
+    }
+    matchedBoard.joinedBy = [...new Set([...(matchedBoard.joinedBy || []), getCurrentOwnerId()])];
+    saveBoards();
+    hideJoinBoardModal();
+    renderBoardDirectory();
+  });
+
+  document.getElementById('account-button').addEventListener('click', showAccountModal);
+  const accountModal = document.getElementById('account-modal');
+  accountModal.querySelector('.account-cancel').addEventListener('click', hideAccountModal);
+  accountModal.addEventListener('click', (event) => {
+    if (event.target === accountModal) hideAccountModal();
+  });
+  document.getElementById('account-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = document.getElementById('account-display-name').value.trim();
+    const email = document.getElementById('account-email').value.trim();
+    if (!name || !email) return;
+    const previousUserId = currentUser?.id || localOwnerId;
+    currentUser = { id: currentUser?.id || `user-${Date.now()}`, name, email };
+    users = [...users.filter((user) => user.id !== currentUser.id), currentUser];
+    boards = boards.map((item) => item.ownerId === previousUserId ? { ...item, ownerId: currentUser.id } : item);
+    localStorage.setItem(accountStorageKey, JSON.stringify(currentUser));
+    localStorage.setItem(usersStorageKey, JSON.stringify(users));
+    saveBoards();
+    renderAccount();
+    renderBoardDirectory();
+    hideAccountModal();
+  });
+  document.getElementById('sign-out-button').addEventListener('click', () => {
+    currentUser = null;
+    localStorage.removeItem(accountStorageKey);
+    renderAccount();
+    renderBoardDirectory();
+    hideAccountModal();
+  });
+
   const headerAddButton = document.getElementById('new-task-button');
   if (headerAddButton) {
     headerAddButton.addEventListener('click', () => showCreateTaskModal('todo'));
@@ -260,7 +553,7 @@ function init() {
     const title = stageForm.querySelector('#stage-title').value.trim();
     if (!title) return;
     const editStageId = stageModal.dataset.editStage;
-    const existingStage = initialColumns.find((column) => column.id === editStageId);
+    const existingStage = getActiveColumns().find((column) => column.id === editStageId);
     if (existingStage) {
       existingStage.title = title;
       saveBoard();
@@ -269,7 +562,7 @@ function init() {
       return;
     }
     const id = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'stage'}-${Date.now()}`;
-    initialColumns.push({ id, title, cards: [] });
+    getActiveColumns().push({ id, title, cards: [] });
     saveBoard();
     hideCreateStageModal();
     renderBoard();
@@ -297,6 +590,9 @@ function init() {
     if (e.key === 'Escape') {
       hideCreateTaskModal();
       hideCreateStageModal();
+      hideCreateBoardModal();
+      hideJoinBoardModal();
+      hideAccountModal();
     }
   });
 
@@ -304,10 +600,10 @@ function init() {
     e.preventDefault();
     const title = titleInput.value.trim();
     const description = descriptionInput.value.trim();
-    const responsible = responsibleInput.value.trim();
+    const responsible = responsibleInput.value;
     if (!title || !responsible) return;
     const columnId = modal.dataset.column || 'todo';
-    const column = initialColumns.find((c) => c.id === columnId);
+    const column = getActiveColumns().find((c) => c.id === columnId);
     if (!column) return;
     const editCardId = modal.dataset.editCard;
     const existingCard = column.cards.find((card) => String(card.id) === String(editCardId));
@@ -342,7 +638,7 @@ function init() {
 }
 
 function showTaskDetails(cardId) {
-  const column = initialColumns.find((item) => item.cards.some((card) => String(card.id) === String(cardId)));
+  const column = getActiveColumns().find((item) => item.cards.some((card) => String(card.id) === String(cardId)));
   const card = column?.cards.find((item) => String(item.id) === String(cardId));
   if (!card) return;
 
@@ -390,13 +686,13 @@ function handleDrop(event) {
   const cardId = Number(event.dataTransfer.getData('text/plain'));
   const targetColumnId = event.currentTarget.dataset.columnContent;
 
-  const sourceColumn = initialColumns.find((column) => column.cards.some((card) => card.id === cardId));
+  const sourceColumn = getActiveColumns().find((column) => column.cards.some((card) => card.id === cardId));
   const sourceCard = sourceColumn?.cards.find((card) => card.id === cardId);
   if (!sourceCard) return;
 
   sourceColumn.cards = sourceColumn.cards.filter((card) => card.id !== cardId);
 
-  const targetColumn = initialColumns.find((column) => column.id === targetColumnId);
+  const targetColumn = getActiveColumns().find((column) => column.id === targetColumnId);
   const insertIndex = Array.from(event.currentTarget.children).indexOf(placeholder);
 
   if (insertIndex === -1 || insertIndex >= targetColumn.cards.length) {
@@ -432,6 +728,7 @@ function removePlaceholder() {
   }
 }
 
-loadBoard();
-renderBoard();
+loadBoards();
+renderAccount();
+renderBoardDirectory();
 init();

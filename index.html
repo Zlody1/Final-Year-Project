@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>TaskFlow Board</title>
+    <title>TaskFlow</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -14,25 +14,63 @@
   </head>
   <body>
     <header class="topbar">
-      <div class="brand-block">
+      <button id="home-button" class="brand-block brand-button" type="button" aria-label="Back to boards">
         <div class="brand-mark">T</div>
         <div>
           <p class="eyebrow">Project workspace</p>
-          <h1>TaskFlow Board</h1>
+          <h1>TaskFlow</h1>
         </div>
-      </div>
+      </button>
 
       <div class="topbar-actions">
-        <button class="ghost-btn">Share</button>
+        <button id="back-to-boards" class="ghost-btn" type="button">All boards</button>
         <button id="new-task-button" class="primary-btn">+ New task</button>
+        <button id="account-button" class="account-chip" type="button" aria-label="Open account settings">
+          <span id="account-initial">?</span>
+          <span id="account-name">Sign in</span>
+        </button>
       </div>
     </header>
 
-    <main class="board-shell">
+    <main id="boards-home" class="home-shell active-view">
+      <section class="home-heading">
+        <div>
+          <p class="eyebrow">Your workspace</p>
+          <h2 id="welcome-title">Choose a board</h2>
+          <p class="page-intro">Keep projects moving with a clear place for every task.</p>
+        </div>
+        <div class="home-actions">
+          <button id="join-board-button" class="ghost-btn" type="button">Join a board</button>
+          <button id="new-board-button" class="primary-btn" type="button">+ New board</button>
+        </div>
+      </section>
+      <section class="board-section" aria-labelledby="personal-boards-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Created by you</p>
+            <h3 id="personal-boards-title">Personal boards</h3>
+          </div>
+          <span id="personal-board-count" class="section-count">0</span>
+        </div>
+        <div id="personal-boards-grid" class="boards-grid" aria-label="Personal boards"></div>
+      </section>
+      <section class="board-section" aria-labelledby="joined-boards-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Shared with you</p>
+            <h3 id="joined-boards-title">Boards you have joined</h3>
+          </div>
+          <span id="joined-board-count" class="section-count">0</span>
+        </div>
+        <div id="joined-boards-grid" class="boards-grid" aria-label="Joined boards"></div>
+      </section>
+    </main>
+
+    <main id="board-view" class="board-shell">
       <section class="board-info">
         <div>
           <p class="eyebrow">Current sprint</p>
-          <h2>Product launch prep</h2>
+          <h2 id="active-board-title">Product launch prep</h2>
         </div>
         <div class="info-badges">
           <span>12 tasks</span>
@@ -48,6 +86,68 @@
 
       <section id="board" class="board-columns" aria-label="Kanban board"></section>
     </main>
+
+    <div id="create-board-modal" class="modal" role="dialog" aria-modal="true" aria-label="Create board">
+      <div class="modal-panel">
+        <form id="board-form" class="modal-form">
+          <div class="modal-heading">
+            <p class="eyebrow">Workspace</p>
+            <h3>Create a board</h3>
+          </div>
+          <label class="modal-label">Board name
+            <input id="board-title" name="boardTitle" type="text" placeholder="e.g. Website redesign" required />
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="ghost-btn board-cancel">Cancel</button>
+            <button type="submit" class="primary-btn">Create board</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="join-board-modal" class="modal" role="dialog" aria-modal="true" aria-label="Join a board">
+      <div class="modal-panel">
+        <form id="join-board-form" class="modal-form">
+          <div class="modal-heading">
+            <p class="eyebrow">Shared workspace</p>
+            <h3>Join a board</h3>
+          </div>
+          <p class="modal-help">Enter the invite code shared by the board owner.</p>
+          <label class="modal-label">Board invite code
+            <input id="join-board-code" name="joinCode" type="text" placeholder="e.g. JOIN-4K8P" required />
+          </label>
+          <p id="join-board-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button type="button" class="ghost-btn join-cancel">Cancel</button>
+            <button type="submit" class="primary-btn">Join board</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="account-modal" class="modal" role="dialog" aria-modal="true" aria-label="Account">
+      <div class="modal-panel">
+        <form id="account-form" class="modal-form">
+          <div class="modal-heading">
+            <p class="eyebrow">Your profile</p>
+            <h3 id="account-modal-title">Create an account</h3>
+          </div>
+          <p class="modal-help">Your account is saved on this device for this prototype.</p>
+          <label class="modal-label">Display name
+            <input id="account-display-name" name="displayName" type="text" placeholder="e.g. Alex Morgan" required />
+          </label>
+          <label class="modal-label">Email address
+            <input id="account-email" name="email" type="email" placeholder="you@example.com" required />
+          </label>
+          <p id="account-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button type="button" class="ghost-btn account-cancel">Cancel</button>
+            <button id="account-submit-button" type="submit" class="primary-btn">Create account</button>
+          </div>
+        </form>
+        <button id="sign-out-button" class="text-btn" type="button">Sign out</button>
+      </div>
+    </div>
 
     <div id="create-task-modal" class="modal" role="dialog" aria-modal="true" aria-label="Create task">
       <div class="modal-panel">
@@ -65,7 +165,7 @@
           </label>
 
           <label class="modal-label">Responsible user
-            <input id="task-responsible" name="responsible" type="text" placeholder="Enter a name" required />
+            <select id="task-responsible" name="responsible" required aria-label="Choose responsible user"></select>
           </label>
 
           <div class="modal-actions">
