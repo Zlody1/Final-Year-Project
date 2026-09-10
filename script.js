@@ -3,6 +3,7 @@ const storageKey = 'taskflow-boards';
 const legacyStorageKey = 'taskflow-board-state';
 const accountStorageKey = 'taskflow-account';
 const usersStorageKey = 'taskflow-users';
+const userIdStorageKey = 'taskflow-user-id';
 const localOwnerId = 'local-owner';
 let boards = [];
 let currentUser = null;
@@ -90,12 +91,37 @@ function populateResponsibleUsers(selectedName = '') {
   select.value = selectedName || getUserName(getCurrentOwnerId());
 }
 
-function loadBoards() {
+function getStoredUserId() {
+  let userId = localStorage.getItem(userIdStorageKey);
+  if (!userId) {
+    userId = `user-${crypto.randomUUID()}`;
+    localStorage.setItem(userIdStorageKey, userId);
+  }
+  return userId;
+}
+
+async function apiRequest(url, options = {}) {
+  const response = await fetch(url, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  });
+  if (!response.ok) throw new Error((await response.json()).error || 'Request failed');
+  return response.json();
+}
+
+async function loadBoards() {
   try {
     currentUser = JSON.parse(localStorage.getItem(accountStorageKey)) || null;
     users = JSON.parse(localStorage.getItem(usersStorageKey)) || [];
     if (currentUser && !users.some((user) => user.id === currentUser.id)) users.push(currentUser);
-    const savedBoards = JSON.parse(localStorage.getItem(storageKey));
+    if (currentUser) localStorage.setItem(userIdStorageKey, currentUser.id);
+    const remoteState = await apiRequest(`/api/state?userId=${encodeURIComponent(getStoredUserId())}`);
+    if (remoteState.user) {
+      currentUser = remoteState.user;
+      users = [...users.filter((user) => user.id !== currentUser.id), currentUser];
+      localStorage.setItem(accountStorageKey, JSON.stringify(currentUser));
+    }
+    const savedBoards = remoteState.boards || JSON.parse(localStorage.getItem(storageKey));
     if (Array.isArray(savedBoards) && savedBoards.every((item) => item.id && item.name && Array.isArray(item.columns))) {
       boards = savedBoards.map((item) => ({
         ...item,
@@ -106,11 +132,11 @@ function loadBoards() {
     } else {
       const legacyBoard = JSON.parse(localStorage.getItem(legacyStorageKey));
       boards = [legacyBoard ? { ...createDefaultBoard(), columns: legacyBoard } : createDefaultBoard()];
-      saveBoards();
+      await saveBoards();
     }
   } catch (error) {
-    localStorage.removeItem(storageKey);
     boards = [createDefaultBoard()];
+    await saveBoards();
   }
   if (currentUser && boards.some((item) => item.ownerId === localOwnerId)) {
     boards = boards.map((item) => item.ownerId === localOwnerId ? { ...item, ownerId: currentUser.id } : item);
@@ -119,8 +145,16 @@ function loadBoards() {
   activeBoardId = boards[0]?.id || null;
 }
 
-function saveBoards() {
+async function saveBoards() {
   localStorage.setItem(storageKey, JSON.stringify(boards));
+  try {
+    await apiRequest('/api/state', {
+      method: 'PUT',
+      body: JSON.stringify({ userId: getStoredUserId(), boards }),
+    });
+  } catch (error) {
+    console.error('Unable to save board data:', error);
+  }
 }
 
 function getActiveBoard() {
@@ -129,6 +163,18 @@ function getActiveBoard() {
 
 function getActiveColumns() {
   return getActiveBoard()?.columns || [];
+}
+
+function updateNavigationUrl(view, boardId = null) {
+  const url = new URL(window.location.href);
+  if (view === 'board' && boardId) {
+    url.searchParams.set('view', 'board');
+    url.searchParams.set('board', boardId);
+  } else {
+    url.searchParams.delete('view');
+    url.searchParams.delete('board');
+  }
+  window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
 function saveBoard() {
@@ -183,17 +229,19 @@ function renderBoardDirectory() {
   document.getElementById('joined-board-count').textContent = joinedBoards.length;
 }
 
-function openBoard(boardId) {
+function openBoard(boardId, updateHistory = true) {
   if (!boards.some((item) => item.id === boardId)) return;
   activeBoardId = boardId;
+  if (updateHistory) updateNavigationUrl('board', boardId);
   document.getElementById('boards-home').classList.remove('active-view');
   document.getElementById('board-view').classList.add('active-view');
   renderBoard();
 }
 
-function showBoardsHome() {
+function showBoardsHome(updateHistory = true) {
   document.getElementById('board-view').classList.remove('active-view');
   document.getElementById('boards-home').classList.add('active-view');
+  if (updateHistory) updateNavigationUrl('home');
   renderBoardDirectory();
 }
 
@@ -512,18 +560,23 @@ function init() {
   accountModal.addEventListener('click', (event) => {
     if (event.target === accountModal) hideAccountModal();
   });
-  document.getElementById('account-form').addEventListener('submit', (event) => {
+  document.getElementById('account-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = document.getElementById('account-display-name').value.trim();
     const email = document.getElementById('account-email').value.trim();
     if (!name || !email) return;
     const previousUserId = currentUser?.id || localOwnerId;
     currentUser = { id: currentUser?.id || `user-${Date.now()}`, name, email };
+    localStorage.setItem(userIdStorageKey, currentUser.id);
     users = [...users.filter((user) => user.id !== currentUser.id), currentUser];
     boards = boards.map((item) => item.ownerId === previousUserId ? { ...item, ownerId: currentUser.id } : item);
     localStorage.setItem(accountStorageKey, JSON.stringify(currentUser));
     localStorage.setItem(usersStorageKey, JSON.stringify(users));
-    saveBoards();
+    await apiRequest('/api/user', {
+      method: 'PUT',
+      body: JSON.stringify({ ...currentUser, boards }),
+    });
+    await saveBoards();
     renderAccount();
     renderBoardDirectory();
     hideAccountModal();
@@ -728,7 +781,15 @@ function removePlaceholder() {
   }
 }
 
-loadBoards();
-renderAccount();
-renderBoardDirectory();
-init();
+loadBoards().then(() => {
+  renderAccount();
+  renderBoardDirectory();
+  init();
+  const url = new URL(window.location.href);
+  const requestedBoardId = url.searchParams.get('board');
+  if (url.searchParams.get('view') === 'board' && requestedBoardId && boards.some((item) => item.id === requestedBoardId)) {
+    openBoard(requestedBoardId, false);
+  } else {
+    showBoardsHome(false);
+  }
+});

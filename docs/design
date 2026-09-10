@@ -1,0 +1,32 @@
+Area	Considerations
+Dyslexia	Use clear fonts, adequate spacing, short paragraphs, headings, left-aligned text, avoid justified text, and don't rely on dense blocks of writing.
+
+Colour blindness	Don't communicate information through colour alone. Use icons, labels, patterns, or different shapes alongside colour. Check colour contrast.
+
+Visual impairment	Good contrast, scalable text, keyboard accessibility, screen-reader support, meaningful alt text, and logical page structure.
+
+Hearing impairment	Provide captions/subtitles for videos and transcripts for important audio content. Don't rely on sound alone for notifications.
+
+Motor impairments	Make buttons large enough to target easily, provide keyboard navigation, avoid tiny controls, and don't require precise mouse movements.
+
+Cognitive difficulties	Keep layouts predictable, reduce unnecessary choices, use clear instructions, and provide helpful error messages.
+
+ADHD	Minimise distractions, make the primary action obvious, avoid excessive animations, and break complex tasks into manageable steps.
+
+Low digital literacy	Use plain language, familiar terminology, visible instructions, and avoid assuming users understand technical terms.
+
+Language barriers	Avoid idioms and unnecessarily complex language. Consider translation and allow enough space for text expansion.
+
+Screen sizes	Design responsively for phones, tablets, laptops and large monitors. Don't assume everyone has a large screen.
+
+Keyboard users	Everything important should be usable without a mouse. Make keyboard focus clearly visible.
+
+Screen readers	Use semantic HTML, meaningful headings, properly labelled forms, and descriptive links/buttons.
+
+Photosensitivity	Avoid flashing content and rapidly changing animations.
+
+Older users	Consider larger text, strong contrast, simple navigation, clear buttons and forgiving interactions.
+
+Temporary disabilities	Remember that accessibility isn't only permanent disability—for example, someone with a broken arm may temporarily rely on keyboard navigation.
+
+Situational limitations	Poor lighting, noisy environments, slow internet, one-handed phone use, or being in a moving vehicle can all affect usability.

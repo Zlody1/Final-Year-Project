@@ -12,6 +12,9 @@
 7. [PARTIALLY FULFILLED] Users should be able to see the current progress of the project at a glance.
 8. [NOT FULFILLED] Users should be able to add, edit, and remove tasks when project requirements change.
 9. [FULFILLED] Users should be able to use the board on desktop and mobile screen sizes.
+10. [FULFILLED] Users should be able to create an account with a display name and email address.
+11. [FULFILLED] Users should be able to access their saved boards after refreshing the application.
+12. [FULFILLED] Each user's board data should be stored separately in a SQL database.
 
 ## Functional Requirements
 
@@ -45,6 +48,15 @@
 17. [NOT FULFILLED] The system shall provide clear feedback when a task is created, edited, deleted, or moved.
 18. [FULFILLED] The system shall prevent tasks from being saved without a task name.
 19. [FULFILLED] The system shall preserve board data when the page is refreshed.
+
+### User Accounts and Data Storage
+
+20. [FULFILLED] The system shall allow a user to create and update a basic account profile.
+21. [FULFILLED] The system shall associate saved board data with the user's unique identifier.
+22. [FULFILLED] The system shall store user profiles and board data in a SQLite database.
+23. [FULFILLED] The system shall load a user's saved board data when the application starts.
+24. [FULFILLED] The system shall prevent one user's saved board data from being returned for a different user identifier.
+25. [PARTIALLY FULFILLED] The system shall retain a local cached copy of board data if the database is temporarily unavailable.
 
 
 
@@ -126,7 +138,7 @@ the confirmed requirements and can be reviewed, selected, or removed later.
 ### Users and Collaboration
 
 51. The system could allow multiple users to access the same project board.
-52. The system could allow users to create accounts and sign in securely.
+52. The system could allow users to create accounts and sign in securely using authenticated credentials.
 53. The system could allow an administrator to invite users to a project.
 54. The system could allow an administrator to remove users from a project.
 55. The system could allow project administrators to assign user roles and permissions.

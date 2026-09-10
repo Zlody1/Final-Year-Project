@@ -1,5 +1,9 @@
 {
   "dependencies": {
+    "better-sqlite3": "^11.7.0",
     "git": "^0.1.5"
+  },
+  "scripts": {
+    "start": "node server.js"
   }
 }
