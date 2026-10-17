@@ -5,52 +5,21 @@ const accountStorageKey = 'taskflow-account';
 const usersStorageKey = 'taskflow-users';
 const userIdStorageKey = 'taskflow-user-id';
 const localOwnerId = 'local-owner';
+const boardSaveStatusId = 'board-save-status';
 let boards = [];
 let currentUser = null;
 let users = [];
 let activeBoardId = null;
+let boardSaveQueue = Promise.resolve();
 let draggedCardId = null;
 let draggedCardColumn = null;
 let currentDropTarget = null;
+let selectedInviteUser = null;
+let boardSuggestions = [];
+let suggestionsBoardId = null;
 const placeholder = document.createElement('article');
 placeholder.className = 'card placeholder';
 placeholder.innerHTML = '<p class="card-title">Drop here</p>';
-
-const initialColumns = [
-  {
-    id: 'todo',
-    title: 'To do',
-    cards: [
-      { id: 1, title: 'Outline homepage wireframes', description: 'Create the first homepage wireframe options.', responsible: 'Alex' },
-      { id: 2, title: 'Gather user feedback', description: 'Collect feedback from the research sessions.', responsible: 'Sam' },
-    ],
-  },
-  {
-    id: 'progress',
-    title: 'In progress',
-    cards: [
-      { id: 3, title: 'Build onboarding flow', description: 'Implement the onboarding screens and navigation.', responsible: 'Jordan' },
-    ],
-  },
-  {
-    id: 'review',
-    title: 'Review',
-    cards: [
-      { id: 4, title: 'QA sprint checklist', description: 'Review the checks required for this sprint.', responsible: 'Taylor' },
-    ],
-  },
-  {
-    id: 'done',
-    title: 'Done',
-    cards: [
-      { id: 5, title: 'Launch blog post', description: 'Publish the approved launch announcement.', responsible: 'Morgan' },
-    ],
-  },
-];
-
-function createDefaultBoard() {
-  return { id: `board-${Date.now()}`, name: 'Product launch prep', ownerId: localOwnerId, joinCode: createJoinCode(), columns: initialColumns };
-}
 
 function createJoinCode() {
   return `JOIN-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
@@ -110,51 +79,116 @@ async function apiRequest(url, options = {}) {
 }
 
 async function loadBoards() {
+  users = JSON.parse(localStorage.getItem(usersStorageKey)) || [];
+  let previouslyStoredUserId = null;
   try {
-    currentUser = JSON.parse(localStorage.getItem(accountStorageKey)) || null;
-    users = JSON.parse(localStorage.getItem(usersStorageKey)) || [];
-    if (currentUser && !users.some((user) => user.id === currentUser.id)) users.push(currentUser);
-    if (currentUser) localStorage.setItem(userIdStorageKey, currentUser.id);
-    const remoteState = await apiRequest(`/api/state?userId=${encodeURIComponent(getStoredUserId())}`);
-    if (remoteState.user) {
-      currentUser = remoteState.user;
-      users = [...users.filter((user) => user.id !== currentUser.id), currentUser];
-      localStorage.setItem(accountStorageKey, JSON.stringify(currentUser));
-    }
-    const savedBoards = remoteState.boards || JSON.parse(localStorage.getItem(storageKey));
-    if (Array.isArray(savedBoards) && savedBoards.every((item) => item.id && item.name && Array.isArray(item.columns))) {
-      boards = savedBoards.map((item) => ({
-        ...item,
-        ownerId: item.ownerId || localOwnerId,
-        joinCode: item.joinCode || createJoinCode(),
-        members: Array.isArray(item.members) ? item.members : [],
-      }));
-    } else {
-      const legacyBoard = JSON.parse(localStorage.getItem(legacyStorageKey));
-      boards = [legacyBoard ? { ...createDefaultBoard(), columns: legacyBoard } : createDefaultBoard()];
-      await saveBoards();
-    }
-  } catch (error) {
-    boards = [createDefaultBoard()];
-    await saveBoards();
+    previouslyStoredUserId = JSON.parse(localStorage.getItem(accountStorageKey))?.id || null;
+  } catch {
+    previouslyStoredUserId = null;
   }
+  const sessionState = await apiRequest('/api/me');
+  currentUser = sessionState.user;
+  if (!currentUser) {
+    boards = [];
+    activeBoardId = null;
+    localStorage.removeItem(accountStorageKey);
+    localStorage.removeItem(userIdStorageKey);
+    return;
+  }
+
+  users = [...users.filter((user) => user.id !== currentUser.id), currentUser];
+  localStorage.setItem(accountStorageKey, JSON.stringify(currentUser));
+  localStorage.setItem(userIdStorageKey, currentUser.id);
+  const cacheKey = `${storageKey}:${currentUser.id}`;
+  const pendingKey = `${cacheKey}:pending`;
+  const parseCachedBoards = () => {
+    try {
+      const cachedBoards = JSON.parse(localStorage.getItem(cacheKey));
+      return Array.isArray(cachedBoards) && cachedBoards.every((item) => item.id && item.name && Array.isArray(item.columns))
+        ? cachedBoards
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
+  let savedBoards;
+  try {
+    const remoteState = await apiRequest('/api/state');
+    if (!Array.isArray(remoteState.boards) || !remoteState.boards.every((item) => item.id && item.name && Array.isArray(item.columns))) {
+      throw new Error('The server returned invalid board data.');
+    }
+    savedBoards = localStorage.getItem(pendingKey) ? parseCachedBoards() : null;
+    if (!savedBoards && remoteState.boards.length === 0 && previouslyStoredUserId === currentUser.id) {
+      try {
+        const legacyBoards = JSON.parse(localStorage.getItem(storageKey));
+        if (Array.isArray(legacyBoards) && legacyBoards.every((item) => item.id && item.name && Array.isArray(item.columns))) {
+          savedBoards = legacyBoards;
+          localStorage.setItem(cacheKey, JSON.stringify(legacyBoards));
+          localStorage.setItem(pendingKey, 'true');
+        }
+      } catch {
+        savedBoards = null;
+      }
+    }
+    if (!savedBoards) savedBoards = remoteState.boards;
+    if (!localStorage.getItem(pendingKey)) localStorage.setItem(cacheKey, JSON.stringify(remoteState.boards));
+    const status = document.getElementById(boardSaveStatusId);
+    if (status) status.textContent = '';
+  } catch (error) {
+    savedBoards = parseCachedBoards();
+    if (!savedBoards) throw error;
+    console.error('Unable to load saved board data from the server; restoring the pending local copy:', error);
+    setBoardSaveStatus('Showing this account’s locally saved boards. Changes will sync when the server is available.');
+  }
+  boards = savedBoards.map((item) => ({
+    ...item,
+    ownerId: item.ownerId || localOwnerId,
+    joinCode: item.joinCode || createJoinCode(),
+    members: Array.isArray(item.members) ? item.members : [],
+  }));
+  if (localStorage.getItem(pendingKey)) await saveBoards();
   if (currentUser && boards.some((item) => item.ownerId === localOwnerId)) {
     boards = boards.map((item) => item.ownerId === localOwnerId ? { ...item, ownerId: currentUser.id } : item);
-    saveBoards();
+    await saveBoards();
   }
   activeBoardId = boards[0]?.id || null;
 }
 
-async function saveBoards() {
-  localStorage.setItem(storageKey, JSON.stringify(boards));
-  try {
-    await apiRequest('/api/state', {
-      method: 'PUT',
-      body: JSON.stringify({ userId: getStoredUserId(), boards }),
-    });
-  } catch (error) {
-    console.error('Unable to save board data:', error);
+function setBoardSaveStatus(message) {
+  const status = document.getElementById(boardSaveStatusId);
+  if (status) status.textContent = message;
+}
+
+function saveBoards() {
+  if (!currentUser) {
+    setBoardSaveStatus('Sign in before saving board changes.');
+    return Promise.resolve();
   }
+  const cacheKey = `${storageKey}:${currentUser.id}`;
+  const pendingKey = `${cacheKey}:pending`;
+  const userId = currentUser.id;
+  const serializedBoards = JSON.stringify(boards);
+  localStorage.setItem(cacheKey, serializedBoards);
+  localStorage.setItem(pendingKey, 'true');
+  localStorage.setItem(storageKey, serializedBoards);
+
+  boardSaveQueue = boardSaveQueue.catch(() => {}).then(async () => {
+    try {
+      await apiRequest('/api/state', {
+        method: 'PUT',
+        body: JSON.stringify({ userId, boards: JSON.parse(serializedBoards) }),
+      });
+      if (localStorage.getItem(cacheKey) === serializedBoards) {
+        localStorage.removeItem(pendingKey);
+        setBoardSaveStatus('All changes saved.');
+      }
+    } catch (error) {
+      console.error('Unable to save board data:', error);
+      setBoardSaveStatus(`Changes are saved on this device but could not sync to the server: ${error.message}`);
+    }
+  });
+  return boardSaveQueue;
 }
 
 function getActiveBoard() {
@@ -284,18 +318,33 @@ function renderAccount() {
 function showAccountModal() {
   const modal = document.getElementById('account-modal');
   const nameInput = document.getElementById('account-display-name');
-  const emailInput = document.getElementById('account-email');
   document.getElementById('account-error').textContent = '';
   nameInput.value = currentUser?.name || '';
-  emailInput.value = currentUser?.email || '';
-  document.getElementById('account-modal-title').textContent = currentUser ? 'Account settings' : 'Create an account';
-  document.getElementById('account-submit-button').textContent = currentUser ? 'Save changes' : 'Create account';
+  document.getElementById('account-username').value = currentUser?.username || '';
+  document.getElementById('account-password').value = '';
+  setAccountMode(currentUser ? 'profile' : 'login');
   document.getElementById('sign-out-button').style.display = currentUser ? 'block' : 'none';
   modal.classList.add('open');
   setTimeout(() => nameInput.focus(), 10);
 }
 
+function setAccountMode(mode) {
+  const isProfile = mode === 'profile';
+  const isRegister = mode === 'register';
+  document.getElementById('account-modal').dataset.mode = mode;
+  document.getElementById('account-modal-title').textContent = isProfile ? 'Account settings' : isRegister ? 'Create an account' : 'Sign in to TaskFlow';
+  document.getElementById('account-modal-help').textContent = isProfile ? 'Update your display name.' : isRegister ? 'Create an account to keep your boards available wherever you sign in.' : 'Use your TaskFlow account to access your boards.';
+  document.getElementById('display-name-field').style.display = isRegister || isProfile ? 'grid' : 'none';
+  document.getElementById('account-display-name').required = isRegister || isProfile;
+  document.getElementById('account-password').required = !isProfile;
+  document.getElementById('account-submit-button').textContent = isProfile ? 'Save changes' : isRegister ? 'Create account' : 'Sign in';
+  document.getElementById('account-mode-button').textContent = isRegister ? 'Already have an account? Sign in' : 'Create a new account';
+  document.getElementById('account-mode-button').style.display = isProfile ? 'none' : 'block';
+  document.getElementById('sign-out-button').style.display = currentUser ? 'block' : 'none';
+}
+
 function hideAccountModal() {
+  if (!currentUser) return;
   document.getElementById('account-modal').classList.remove('open');
 }
 
@@ -311,61 +360,352 @@ function hideJoinBoardModal() {
   document.getElementById('join-board-modal').classList.remove('open');
 }
 
+function showInviteUserModal() {
+  const activeBoard = getActiveBoard();
+  if (!activeBoard || activeBoard.ownerId !== getCurrentOwnerId()) return;
+  selectedInviteUser = null;
+  document.getElementById('invite-user-search').value = '';
+  document.getElementById('invite-user-results').innerHTML = '';
+  document.getElementById('invite-user-error').textContent = '';
+  document.getElementById('send-invite-button').disabled = true;
+  document.getElementById('invite-user-modal').classList.add('open');
+  setTimeout(() => document.getElementById('invite-user-search').focus(), 10);
+}
+
+function showAiSuggestionsModal() {
+  const activeBoard = getActiveBoard();
+  if (!activeBoard) return;
+  document.getElementById('ai-suggestions-error').textContent = '';
+  document.getElementById('project-description').value = activeBoard.description || '';
+  document.getElementById('project-description-save-status').textContent = '';
+  document.getElementById('ai-suggestions-prompt').value = '';
+  document.getElementById('ai-suggestions-modal').classList.add('open');
+  setTimeout(() => document.getElementById('ai-suggestions-prompt').focus(), 10);
+}
+
+async function saveProjectDescription() {
+  const activeBoard = getActiveBoard();
+  if (!activeBoard) throw new Error('Open a board before saving its project description.');
+  activeBoard.description = document.getElementById('project-description').value.trim();
+  await saveBoards();
+  const pendingKey = `${storageKey}:${currentUser.id}:pending`;
+  if (localStorage.getItem(pendingKey)) {
+    throw new Error('The description is saved on this device but could not sync to the server yet.');
+  }
+}
+
+function hideInviteUserModal() {
+  document.getElementById('invite-user-modal').classList.remove('open');
+}
+
+async function searchInviteUsers() {
+  const query = document.getElementById('invite-user-search').value.trim();
+  const results = document.getElementById('invite-user-results');
+  selectedInviteUser = null;
+  document.getElementById('send-invite-button').disabled = true;
+  if (query.length < 2) {
+    results.innerHTML = '';
+    return;
+  }
+  try {
+    const response = await apiRequest(`/api/users?name=${encodeURIComponent(query)}`);
+    results.innerHTML = response.users.length ? response.users.map((user) => `
+      <button class="invite-result" type="button" data-user-id="${user.id}">
+        <strong>${user.name}</strong><span>@${user.username}</span>
+      </button>
+    `).join('') : '<p class="modal-help">No matching users found.</p>';
+    results.querySelectorAll('[data-user-id]').forEach((button) => button.addEventListener('click', () => {
+      selectedInviteUser = response.users.find((user) => user.id === button.dataset.userId);
+      results.querySelectorAll('.invite-result').forEach((item) => item.classList.remove('selected'));
+      button.classList.add('selected');
+      document.getElementById('send-invite-button').disabled = false;
+    }));
+  } catch (error) {
+    document.getElementById('invite-user-error').textContent = error.message;
+  }
+}
+
+async function showInvitesModal() {
+  const modal = document.getElementById('invites-modal');
+  const list = document.getElementById('invites-list');
+  list.innerHTML = '<p class="modal-help">Loading invites...</p>';
+  modal.classList.add('open');
+  try {
+    const response = await apiRequest('/api/invites');
+    list.innerHTML = response.invites.length ? response.invites.map((invite) => `
+      <article class="invite-item">
+        <div><strong>${invite.board_name}</strong><span>Invited by ${invite.owner_name}</span></div>
+        <div class="invite-actions"><button class="primary-btn" type="button" data-invite-action="accept" data-invite-id="${invite.id}">Accept</button><button class="ghost-btn" type="button" data-invite-action="decline" data-invite-id="${invite.id}">Decline</button></div>
+      </article>
+    `).join('') : '<p class="modal-help">You have no pending invites.</p>';
+    list.querySelectorAll('[data-invite-action]').forEach((button) => button.addEventListener('click', () => handleInvite(button.dataset.inviteId, button.dataset.inviteAction)));
+  } catch (error) {
+    list.innerHTML = `<p class="form-error">${error.message}</p>`;
+  }
+}
+
+async function handleInvite(inviteId, action) {
+  try {
+    await apiRequest(`/api/invites/${encodeURIComponent(inviteId)}`, { method: 'POST', body: JSON.stringify({ action }) });
+    if (action === 'accept') {
+      await loadBoards();
+      renderBoardDirectory();
+    }
+    await showInvitesModal();
+  } catch (error) {
+    document.getElementById('invites-list').innerHTML = `<p class="form-error">${error.message}</p>`;
+  }
+}
+
 function renderBoard() {
   const activeBoard = getActiveBoard();
   if (!activeBoard) return;
   document.getElementById('active-board-title').textContent = activeBoard.name;
+  document.getElementById('project-description').value = activeBoard.description || '';
   board.innerHTML = '';
 
   getActiveColumns().forEach((column) => {
     const columnEl = document.createElement('section');
     columnEl.className = 'column';
     columnEl.dataset.columnId = column.id;
-
-    columnEl.innerHTML = `
-      <div class="column-header">
-        <div class="column-heading">
-          <h3 class="column-title">${column.title}</h3>
-          <span class="column-count">${column.cards.length}</span>
-        </div>
-        <div class="stage-actions">
-          <button class="rename-stage-btn" type="button" data-rename-stage="${column.id}" aria-label="Rename ${column.title} stage">Rename</button>
-          <button class="delete-stage-btn" type="button" data-delete-stage="${column.id}" aria-label="Delete ${column.title} stage">Delete</button>
-        </div>
-      </div>
-      <div class="column-content" data-column-content="${column.id}"></div>
-      <button class="add-card-btn" data-add-card="${column.id}">+ Add card</button>
-    `;
-
-    const content = columnEl.querySelector('.column-content');
+    const columnHeader = document.createElement('div');
+    columnHeader.className = 'column-header';
+    const columnHeading = document.createElement('div');
+    columnHeading.className = 'column-heading';
+    const title = document.createElement('h3');
+    title.className = 'column-title';
+    title.textContent = column.title;
+    const count = document.createElement('span');
+    count.className = 'column-count';
+    count.textContent = String(column.cards.length);
+    columnHeading.append(title, count);
+    const stageActions = document.createElement('div');
+    stageActions.className = 'stage-actions';
+    const renameButton = document.createElement('button');
+    renameButton.className = 'rename-stage-btn';
+    renameButton.type = 'button';
+    renameButton.dataset.renameStage = column.id;
+    renameButton.setAttribute('aria-label', `Rename ${column.title} stage`);
+    renameButton.textContent = 'Rename';
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'delete-stage-btn';
+    deleteButton.type = 'button';
+    deleteButton.dataset.deleteStage = column.id;
+    deleteButton.setAttribute('aria-label', `Delete ${column.title} stage`);
+    deleteButton.textContent = 'Delete';
+    stageActions.append(renameButton, deleteButton);
+    columnHeader.append(columnHeading, stageActions);
+    const content = document.createElement('div');
+    content.className = 'column-content';
+    content.dataset.columnContent = column.id;
+    const addCardButton = document.createElement('button');
+    addCardButton.className = 'add-card-btn';
+    addCardButton.type = 'button';
+    addCardButton.dataset.addCard = column.id;
+    addCardButton.textContent = '+ Add card';
+    columnEl.append(columnHeader, content, addCardButton);
 
     column.cards.forEach((card) => {
+      const taskSuggestion = suggestionsBoardId === activeBoard.id
+        ? boardSuggestions.find((item) => item.action !== 'add' && String(item.taskId) === String(card.id))
+        : null;
       const cardEl = document.createElement('article');
       cardEl.className = 'card';
+      if (taskSuggestion) cardEl.classList.add(taskSuggestion.action === 'edit' ? 'ai-change-edit' : 'ai-change-delete');
       cardEl.setAttribute('draggable', 'true');
       cardEl.dataset.cardId = card.id;
       cardEl.dataset.columnId = column.id;
-      cardEl.innerHTML = `
-        <p class="card-title">${card.title}</p>
-        <div class="card-meta">
-          <span class="responsible">${card.responsible || 'Unassigned'}</span>
-        </div>
-      `;
-
+      const cardTitle = document.createElement('p');
+      cardTitle.className = 'card-title';
+      cardTitle.textContent = card.title;
+      const cardMeta = document.createElement('div');
+      cardMeta.className = 'card-meta';
+      const responsible = document.createElement('span');
+      responsible.className = 'responsible';
+      responsible.textContent = card.responsible || 'Unassigned';
+      cardMeta.appendChild(responsible);
+      const detailsButton = document.createElement('button');
+      detailsButton.className = 'card-details-button';
+      detailsButton.type = 'button';
+      detailsButton.setAttribute('aria-label', `View details for ${card.title}`);
+      detailsButton.textContent = 'View details';
+      cardEl.append(cardTitle, cardMeta, detailsButton);
+      if (taskSuggestion) {
+        const changeLabel = document.createElement('span');
+        changeLabel.className = 'ai-change-label';
+        changeLabel.textContent = taskSuggestion.action === 'edit' ? 'AI proposes task edit' : 'AI proposes task deletion';
+        const preview = document.createElement('div');
+        preview.className = 'ai-change-preview';
+        if (taskSuggestion.action === 'edit') {
+          const titlePreview = document.createElement('p');
+          titlePreview.textContent = taskSuggestion.title === taskSuggestion.originalTitle
+            ? 'Title unchanged'
+            : `Title: ${taskSuggestion.originalTitle} → ${taskSuggestion.title}`;
+          const descriptionPreview = document.createElement('p');
+          descriptionPreview.textContent = taskSuggestion.description === taskSuggestion.originalDescription
+            ? 'Description unchanged'
+            : `Description: ${taskSuggestion.description || 'No description'}`;
+          preview.append(titlePreview, descriptionPreview);
+        } else {
+          const deleteNotice = document.createElement('p');
+          deleteNotice.textContent = 'This task will be permanently removed if you apply this change.';
+          preview.appendChild(deleteNotice);
+        }
+        cardEl.append(changeLabel, preview, createSuggestionActions(taskSuggestion.id, taskSuggestion.action));
+      }
       content.appendChild(cardEl);
     });
 
     board.appendChild(columnEl);
   });
 
+  if (suggestionsBoardId === activeBoard.id) {
+    boardSuggestions.forEach((suggestion) => {
+      if (suggestion.action !== 'add') return;
+      const columnContent = [...board.querySelectorAll('.column-content')].find((item) => item.dataset.columnContent === suggestion.stageId);
+      if (columnContent) columnContent.appendChild(renderSuggestedTask(suggestion));
+    });
+  }
+
+  updateApplyAiChangesButton(activeBoard);
   attachEvents();
+}
+
+function updateApplyAiChangesButton(activeBoard) {
+  const button = document.getElementById('apply-ai-changes-button');
+  if (!button) return;
+  const pendingCount = suggestionsBoardId === activeBoard.id ? boardSuggestions.length : 0;
+  button.hidden = pendingCount === 0;
+  button.textContent = `Apply all changes (${pendingCount})`;
+  document.getElementById('ai-suggestions-button').disabled = pendingCount > 0;
+}
+
+function createSuggestionActions(suggestionId, action) {
+  const actions = document.createElement('div');
+  actions.className = 'suggestion-actions';
+  [
+    { action: 'accept', label: action === 'add' ? 'Add task' : action === 'edit' ? 'Apply edit' : 'Delete task' },
+    { action: 'dismiss', label: 'Dismiss' },
+  ].forEach(({ action: controlAction, label }) => {
+    const button = document.createElement('button');
+    button.className = controlAction === 'dismiss'
+      ? 'ghost-btn'
+      : action === 'delete' ? 'suggestion-delete-btn' : 'primary-btn';
+    button.type = 'button';
+    button.dataset.suggestionAction = controlAction;
+    button.dataset.suggestionId = suggestionId;
+    button.textContent = label;
+    actions.appendChild(button);
+  });
+  return actions;
+}
+
+function renderSuggestedTask(suggestion) {
+  const card = document.createElement('article');
+  card.className = 'card suggested-card ai-change-add';
+  const label = document.createElement('span');
+  label.className = 'ai-change-label';
+  label.textContent = 'AI new task';
+  const title = document.createElement('p');
+  title.className = 'card-title';
+  title.textContent = suggestion.title;
+  const description = document.createElement('p');
+  description.className = 'suggestion-description';
+  description.textContent = suggestion.description;
+  card.append(label, title, description, createSuggestionActions(suggestion.id, suggestion.action));
+  return card;
+}
+
+function handleBoardSuggestion(suggestionId, action) {
+  const suggestion = boardSuggestions.find((item) => item.id === suggestionId);
+  const activeBoard = getActiveBoard();
+  if (!suggestion || !activeBoard || suggestionsBoardId !== activeBoard.id) return;
+  if (action === 'accept') {
+    if (suggestion.action === 'delete' && !window.confirm(`Delete "${suggestion.title}" from this board? This cannot be undone.`)) return;
+    if (!applyBoardSuggestion(suggestion, activeBoard)) {
+      document.getElementById('board-suggestions-status').textContent = 'This suggestion is out of date because its task or stage has changed.';
+      boardSuggestions = boardSuggestions.filter((item) => item.id !== suggestionId);
+      renderBoard();
+      return;
+    }
+    saveBoard();
+  }
+  boardSuggestions = boardSuggestions.filter((item) => item.id !== suggestionId);
+  const status = document.getElementById('board-suggestions-status');
+  status.textContent = action === 'accept'
+    ? `${suggestion.action === 'add' ? 'Task added' : suggestion.action === 'edit' ? 'Task updated' : 'Task deleted'}.`
+    : 'Suggestion dismissed.';
+  renderBoard();
+}
+
+function applyBoardSuggestion(suggestion, activeBoard) {
+  if (suggestion.action === 'add') {
+    const column = activeBoard.columns.find((item) => item.id === suggestion.stageId);
+    if (!column) return false;
+    let cardId = Date.now();
+    while (activeBoard.columns.some((item) => item.cards.some((card) => card.id === cardId))) cardId += 1;
+    column.cards.push({
+      id: cardId,
+      title: suggestion.title,
+      description: suggestion.description,
+      responsible: getUserName(getCurrentOwnerId()),
+    });
+    return true;
+  }
+
+  const column = activeBoard.columns.find((item) => item.cards.some((card) => String(card.id) === String(suggestion.taskId)));
+  const card = column?.cards.find((item) => String(item.id) === String(suggestion.taskId));
+  if (!card) return false;
+  if (suggestion.action === 'delete') {
+    if (card.title !== suggestion.title || (card.description || '') !== suggestion.description) return false;
+    column.cards = column.cards.filter((item) => String(item.id) !== String(suggestion.taskId));
+    return true;
+  }
+  if (card.title !== suggestion.originalTitle || (card.description || '') !== suggestion.originalDescription) return false;
+  card.title = suggestion.title;
+  card.description = suggestion.description;
+  return true;
+}
+
+function applyAllBoardSuggestions() {
+  const activeBoard = getActiveBoard();
+  if (!activeBoard || suggestionsBoardId !== activeBoard.id || !boardSuggestions.length) return;
+  if (boardSuggestions.some((suggestion) => suggestion.action === 'delete')
+    && !window.confirm('This batch includes task deletions. Apply all changes and permanently delete the marked tasks?')) return;
+
+  const applied = [];
+  const stale = [];
+  boardSuggestions.forEach((suggestion) => {
+    if (applyBoardSuggestion(suggestion, activeBoard)) applied.push(suggestion);
+    else stale.push(suggestion);
+  });
+  boardSuggestions = [];
+  if (applied.length) saveBoard();
+  const status = document.getElementById('board-suggestions-status');
+  status.textContent = stale.length
+    ? `Applied ${applied.length} change${applied.length === 1 ? '' : 's'}; skipped ${stale.length} stale suggestion${stale.length === 1 ? '' : 's'}.`
+    : `Applied all ${applied.length} suggested changes.`;
+  renderBoard();
+}
+
+async function requestBoardSuggestions(prompt) {
+  const activeBoard = getActiveBoard();
+  if (!activeBoard) return;
+  const response = await apiRequest('/api/ai/suggestions', {
+    method: 'POST',
+    body: JSON.stringify({ prompt, board: activeBoard }),
+  });
+  suggestionsBoardId = activeBoard.id;
+  boardSuggestions = response.suggestions.map((suggestion) => ({ ...suggestion, id: crypto.randomUUID() }));
+  renderBoard();
+  return boardSuggestions.length;
 }
 
 function attachEvents() {
   document.querySelectorAll('.card').forEach((card) => {
     card.addEventListener('dragstart', handleDragStart);
     card.addEventListener('dragend', handleDragEnd);
-    card.addEventListener('dblclick', () => showTaskDetails(card.dataset.cardId));
+    card.querySelector('.card-details-button')?.addEventListener('click', () => showTaskDetails(card.dataset.cardId));
   });
 
   document.querySelectorAll('.column-content').forEach((content) => {
@@ -403,6 +743,10 @@ function attachEvents() {
 
   document.querySelectorAll('.rename-stage-btn').forEach((button) => {
     button.addEventListener('click', () => showRenameStageModal(button.dataset.renameStage));
+  });
+
+  document.querySelectorAll('[data-suggestion-action]').forEach((button) => {
+    button.addEventListener('click', () => handleBoardSuggestion(button.dataset.suggestionId, button.dataset.suggestionAction));
   });
 }
 
@@ -522,6 +866,7 @@ function init() {
       ownerId: getCurrentOwnerId(),
       joinCode: createJoinCode(),
       members: [],
+      description: '',
       columns: [
         { id: 'todo', title: 'To do', cards: [] },
         { id: 'progress', title: 'In progress', cards: [] },
@@ -554,39 +899,118 @@ function init() {
     renderBoardDirectory();
   });
 
+  document.getElementById('invite-user-button').addEventListener('click', showInviteUserModal);
+  const inviteModal = document.getElementById('invite-user-modal');
+  inviteModal.querySelector('.invite-user-cancel').addEventListener('click', hideInviteUserModal);
+  inviteModal.addEventListener('click', (event) => {
+    if (event.target === inviteModal) hideInviteUserModal();
+  });
+  document.getElementById('invite-user-search').addEventListener('input', searchInviteUsers);
+  document.getElementById('invite-user-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!selectedInviteUser) return;
+    try {
+      await apiRequest('/api/invites', { method: 'POST', body: JSON.stringify({ boardId: getActiveBoard().id, recipientId: selectedInviteUser.id }) });
+      hideInviteUserModal();
+    } catch (error) {
+      document.getElementById('invite-user-error').textContent = error.message;
+    }
+  });
+
+  document.getElementById('view-invites-button').addEventListener('click', showInvitesModal);
+  const invitesModal = document.getElementById('invites-modal');
+  invitesModal.querySelector('.invites-close').addEventListener('click', () => invitesModal.classList.remove('open'));
+  invitesModal.addEventListener('click', (event) => {
+    if (event.target === invitesModal) invitesModal.classList.remove('open');
+  });
+
+  document.getElementById('apply-ai-changes-button').addEventListener('click', applyAllBoardSuggestions);
+  const aiSuggestionsModal = document.getElementById('ai-suggestions-modal');
+  const aiSuggestionsForm = document.getElementById('ai-suggestions-form');
+  document.getElementById('ai-suggestions-button').addEventListener('click', showAiSuggestionsModal);
+  document.getElementById('ai-suggestions-cancel').addEventListener('click', () => aiSuggestionsModal.classList.remove('open'));
+  aiSuggestionsModal.addEventListener('click', (event) => {
+    if (event.target === aiSuggestionsModal) aiSuggestionsModal.classList.remove('open');
+  });
+  aiSuggestionsForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submitButton = document.getElementById('ai-suggestions-submit');
+    const error = document.getElementById('ai-suggestions-error');
+    const prompt = document.getElementById('ai-suggestions-prompt').value.trim();
+    error.textContent = '';
+    submitButton.disabled = true;
+    submitButton.textContent = 'Thinking...';
+    try {
+      await saveProjectDescription();
+      const count = await requestBoardSuggestions(prompt);
+      aiSuggestionsModal.classList.remove('open');
+      const counts = boardSuggestions.reduce((totals, suggestion) => {
+        totals[suggestion.action] = (totals[suggestion.action] || 0) + 1;
+        return totals;
+      }, {});
+      document.getElementById('board-suggestions-status').textContent = count
+        ? `${counts.add || 0} task additions, ${counts.edit || 0} task edits, and ${counts.delete || 0} task deletions proposed. Review each change or apply all.`
+        : 'The AI did not propose any task changes for this prompt.';
+    } catch (requestError) {
+      error.textContent = requestError.message;
+    } finally {
+      submitButton.disabled = false;
+      submitButton.textContent = 'Get suggestions';
+    }
+  });
+
   document.getElementById('account-button').addEventListener('click', showAccountModal);
   const accountModal = document.getElementById('account-modal');
   accountModal.querySelector('.account-cancel').addEventListener('click', hideAccountModal);
   accountModal.addEventListener('click', (event) => {
     if (event.target === accountModal) hideAccountModal();
   });
+  document.getElementById('account-mode-button').addEventListener('click', () => {
+    setAccountMode(accountModal.dataset.mode === 'register' ? 'login' : 'register');
+    document.getElementById('account-error').textContent = '';
+  });
   document.getElementById('account-form').addEventListener('submit', async (event) => {
     event.preventDefault();
+    const mode = accountModal.dataset.mode;
     const name = document.getElementById('account-display-name').value.trim();
-    const email = document.getElementById('account-email').value.trim();
-    if (!name || !email) return;
-    const previousUserId = currentUser?.id || localOwnerId;
-    currentUser = { id: currentUser?.id || `user-${Date.now()}`, name, email };
-    localStorage.setItem(userIdStorageKey, currentUser.id);
-    users = [...users.filter((user) => user.id !== currentUser.id), currentUser];
-    boards = boards.map((item) => item.ownerId === previousUserId ? { ...item, ownerId: currentUser.id } : item);
-    localStorage.setItem(accountStorageKey, JSON.stringify(currentUser));
-    localStorage.setItem(usersStorageKey, JSON.stringify(users));
-    await apiRequest('/api/user', {
-      method: 'PUT',
-      body: JSON.stringify({ ...currentUser, boards }),
-    });
-    await saveBoards();
-    renderAccount();
-    renderBoardDirectory();
-    hideAccountModal();
+    const username = document.getElementById('account-username').value.trim();
+    const password = document.getElementById('account-password').value;
+    const error = document.getElementById('account-error');
+    try {
+      if (mode === 'profile') {
+        currentUser = await apiRequest('/api/user', { method: 'PUT', body: JSON.stringify({ id: currentUser.id, name }) }).then((result) => result.user);
+      } else {
+        currentUser = await apiRequest(`/api/${mode}`, { method: 'POST', body: JSON.stringify({ name, username, password }) }).then((result) => result.user);
+      }
+      localStorage.setItem(accountStorageKey, JSON.stringify(currentUser));
+      localStorage.setItem(userIdStorageKey, currentUser.id);
+      users = [...users.filter((user) => user.id !== currentUser.id), currentUser];
+      localStorage.setItem(usersStorageKey, JSON.stringify(users));
+      if (mode !== 'profile') await loadBoards();
+      renderAccount();
+      renderBoardDirectory();
+      document.body.classList.remove('auth-required');
+      hideAccountModal();
+    } catch (requestError) {
+      error.textContent = requestError.message;
+    }
   });
-  document.getElementById('sign-out-button').addEventListener('click', () => {
+  document.getElementById('sign-out-button').addEventListener('click', async () => {
+    try {
+      await apiRequest('/api/logout', { method: 'POST' });
+    } catch (error) {
+      console.error('Unable to end the server session:', error);
+    }
     currentUser = null;
+    boards = [];
+    activeBoardId = null;
     localStorage.removeItem(accountStorageKey);
+    localStorage.removeItem(userIdStorageKey);
+    document.body.classList.add('auth-required');
     renderAccount();
-    renderBoardDirectory();
-    hideAccountModal();
+    setAccountMode('login');
+    document.getElementById('account-modal').classList.add('open');
+    showBoardsHome();
   });
 
   const headerAddButton = document.getElementById('new-task-button');
@@ -601,6 +1025,20 @@ function init() {
     if (e.target === stageModal) hideCreateStageModal();
   });
   document.getElementById('new-stage-button').addEventListener('click', showCreateStageModal);
+  document.getElementById('save-project-description').addEventListener('click', async () => {
+    const button = document.getElementById('save-project-description');
+    const status = document.getElementById('project-description-save-status');
+    button.disabled = true;
+    status.textContent = 'Saving...';
+    try {
+      await saveProjectDescription();
+      status.textContent = 'Description saved.';
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
   stageForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const title = stageForm.querySelector('#stage-title').value.trim();
@@ -645,6 +1083,9 @@ function init() {
       hideCreateStageModal();
       hideCreateBoardModal();
       hideJoinBoardModal();
+      hideInviteUserModal();
+      aiSuggestionsModal.classList.remove('open');
+      document.getElementById('invites-modal').classList.remove('open');
       hideAccountModal();
     }
   });
@@ -781,10 +1222,18 @@ function removePlaceholder() {
   }
 }
 
+setAccountMode('login');
+init();
 loadBoards().then(() => {
   renderAccount();
   renderBoardDirectory();
-  init();
+  document.body.classList.toggle('auth-required', !currentUser);
+  if (!currentUser) {
+    setAccountMode('login');
+    document.getElementById('account-modal').classList.add('open');
+    return;
+  }
+  document.getElementById('account-modal').classList.remove('open');
   const url = new URL(window.location.href);
   const requestedBoardId = url.searchParams.get('board');
   if (url.searchParams.get('view') === 'board' && requestedBoardId && boards.some((item) => item.id === requestedBoardId)) {
@@ -792,4 +1241,13 @@ loadBoards().then(() => {
   } else {
     showBoardsHome(false);
   }
+}).catch((error) => {
+  currentUser = null;
+  boards = [];
+  activeBoardId = null;
+  document.body.classList.add('auth-required');
+  renderAccount();
+  setAccountMode('login');
+  document.getElementById('account-modal').classList.add('open');
+  document.getElementById('account-error').textContent = `Unable to verify your session. ${error.message}`;
 });

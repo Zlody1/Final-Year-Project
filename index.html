@@ -12,7 +12,7 @@
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
-  <body>
+  <body class="auth-required">
     <header class="topbar">
       <button id="home-button" class="brand-block brand-button" type="button" aria-label="Back to boards">
         <div class="brand-mark">T</div>
@@ -40,6 +40,7 @@
           <p class="page-intro">Keep projects moving with a clear place for every task.</p>
         </div>
         <div class="home-actions">
+          <button id="view-invites-button" class="ghost-btn" type="button">Invites</button>
           <button id="join-board-button" class="ghost-btn" type="button">Join a board</button>
           <button id="new-board-button" class="primary-btn" type="button">+ New board</button>
         </div>
@@ -81,11 +82,55 @@
 
       <div class="board-toolbar">
         <p class="board-hint">Organise your work into stages</p>
-        <button id="new-stage-button" class="ghost-btn" type="button">+ New stage</button>
+        <div class="board-toolbar-actions">
+          <button id="ai-suggestions-button" class="ai-suggestions-btn" type="button">
+            <span class="ai-suggestions-icon" aria-hidden="true">AI</span>
+            <span><strong>AI assistant</strong><small>Suggest board changes</small></span>
+          </button>
+          <button id="apply-ai-changes-button" class="apply-ai-changes-btn" type="button" hidden>Apply all changes</button>
+          <button id="invite-user-button" class="ghost-btn" type="button">Invite user</button>
+          <button id="new-stage-button" class="ghost-btn" type="button">+ New stage</button>
+        </div>
       </div>
 
+      <p id="board-save-status" class="board-save-status" role="status" aria-live="polite"></p>
+      <p id="board-suggestions-status" class="board-suggestions-status" aria-live="polite"></p>
       <section id="board" class="board-columns" aria-label="Kanban board"></section>
     </main>
+
+    <div id="invite-user-modal" class="modal" role="dialog" aria-modal="true" aria-label="Invite user">
+      <div class="modal-panel">
+        <form id="invite-user-form" class="modal-form">
+          <div class="modal-heading">
+            <p class="eyebrow">Board access</p>
+            <h3>Invite a user</h3>
+          </div>
+          <p class="modal-help">Search for a registered user by display name.</p>
+          <label class="modal-label">User name
+            <input id="invite-user-search" type="text" placeholder="e.g. Alex Morgan" minlength="2" required />
+          </label>
+          <div id="invite-user-results" class="invite-results"></div>
+          <p id="invite-user-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button type="button" class="ghost-btn invite-user-cancel">Cancel</button>
+            <button id="send-invite-button" type="submit" class="primary-btn" disabled>Send invite</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="invites-modal" class="modal" role="dialog" aria-modal="true" aria-label="Invitations">
+      <div class="modal-panel">
+        <div class="modal-heading">
+          <p class="eyebrow">Shared workspace</p>
+          <h3>Pending invites</h3>
+        </div>
+        <div id="invites-list" class="invite-list"></div>
+        <div class="modal-actions">
+          <button type="button" class="ghost-btn invites-close">Close</button>
+        </div>
+      </div>
+    </div>
 
     <div id="create-board-modal" class="modal" role="dialog" aria-modal="true" aria-label="Create board">
       <div class="modal-panel">
@@ -125,26 +170,57 @@
       </div>
     </div>
 
-    <div id="account-modal" class="modal" role="dialog" aria-modal="true" aria-label="Account">
+    <div id="ai-suggestions-modal" class="modal" role="dialog" aria-modal="true" aria-label="Get AI suggestions">
+      <div class="modal-panel">
+        <form id="ai-suggestions-form" class="modal-form">
+          <div class="modal-heading">
+            <p class="eyebrow">AI assistant</p>
+            <h3>Suggest board changes</h3>
+          </div>
+          <p class="modal-help">Ask for new tasks, task edits, or task deletions. Every proposed change is shown on the board for review before it is applied. Board data and your prompt are sent to Cerebras AI.</p>
+          <label class="modal-label" for="project-description">Project description
+            <textarea id="project-description" name="projectDescription" rows="4" maxlength="4000" placeholder="Describe the project's goals, audience, scope, and important context for AI suggestions."></textarea>
+          </label>
+          <div class="project-description-actions">
+            <button id="save-project-description" class="ghost-btn" type="button">Save description</button>
+            <span id="project-description-save-status" role="status" aria-live="polite"></span>
+          </div>
+          <label class="modal-label" for="ai-suggestions-prompt">What should change?
+            <textarea id="ai-suggestions-prompt" name="prompt" rows="4" maxlength="2000" placeholder="e.g. Add launch preparation tasks, clarify the testing task, and remove obsolete tasks" required></textarea>
+          </label>
+          <p id="ai-suggestions-error" class="form-error" role="alert"></p>
+          <div class="modal-actions">
+            <button id="ai-suggestions-cancel" type="button" class="ghost-btn">Cancel</button>
+            <button id="ai-suggestions-submit" type="submit" class="primary-btn">Get suggestions</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="account-modal" class="modal open" role="dialog" aria-modal="true" aria-label="Account">
       <div class="modal-panel">
         <form id="account-form" class="modal-form">
           <div class="modal-heading">
             <p class="eyebrow">Your profile</p>
-            <h3 id="account-modal-title">Create an account</h3>
+            <h3 id="account-modal-title">Sign in to TaskFlow</h3>
           </div>
-          <p class="modal-help">Your account is saved on this device for this prototype.</p>
-          <label class="modal-label">Display name
+          <p id="account-modal-help" class="modal-help">Use your TaskFlow account to access your boards.</p>
+          <label id="display-name-field" class="modal-label">Display name
             <input id="account-display-name" name="displayName" type="text" placeholder="e.g. Alex Morgan" required />
           </label>
-          <label class="modal-label">Email address
-            <input id="account-email" name="email" type="email" placeholder="you@example.com" required />
+          <label class="modal-label">Username
+            <input id="account-username" name="username" type="text" placeholder="e.g. alex_morgan" minlength="3" required />
+          </label>
+          <label class="modal-label">Password
+            <input id="account-password" name="password" type="password" placeholder="At least 8 characters" minlength="8" required />
           </label>
           <p id="account-error" class="form-error" role="alert"></p>
           <div class="modal-actions">
             <button type="button" class="ghost-btn account-cancel">Cancel</button>
-            <button id="account-submit-button" type="submit" class="primary-btn">Create account</button>
+            <button id="account-submit-button" type="submit" class="primary-btn">Sign in</button>
           </div>
         </form>
+        <button id="account-mode-button" class="text-btn" type="button">Create a new account</button>
         <button id="sign-out-button" class="text-btn" type="button">Sign out</button>
       </div>
     </div>
@@ -199,7 +275,7 @@
         <div class="details-header">
           <div>
             <p class="eyebrow">Task details</p>
-            <span class="details-subtitle">Double-clicked task</span>
+            <span class="details-subtitle">Task details</span>
           </div>
           <button type="button" class="icon-btn details-close" aria-label="Close task details">&times;</button>
         </div>

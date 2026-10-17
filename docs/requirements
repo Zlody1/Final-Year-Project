@@ -15,6 +15,8 @@
 10. [FULFILLED] Users should be able to create an account with a display name and email address.
 11. [FULFILLED] Users should be able to access their saved boards after refreshing the application.
 12. [FULFILLED] Each user's board data should be stored separately in a SQL database.
+13. [FULFILLED] Board managers should be able to invite registered users by display name.
+14. [FULFILLED] Users should be able to view, accept, or decline board invitations from the main menu.
 
 ## Functional Requirements
 
@@ -57,6 +59,11 @@
 23. [FULFILLED] The system shall load a user's saved board data when the application starts.
 24. [FULFILLED] The system shall prevent one user's saved board data from being returned for a different user identifier.
 25. [PARTIALLY FULFILLED] The system shall retain a local cached copy of board data if the database is temporarily unavailable.
+26. [FULFILLED] The system shall allow a board owner to search for registered users by display name.
+27. [FULFILLED] The system shall store board invitations in the SQLite database.
+28. [FULFILLED] The system shall show pending invitations to the intended recipient.
+29. [FULFILLED] The system shall allow a recipient to accept or decline an invitation.
+30. [FULFILLED] The system shall add an accepted board to the recipient's joined boards.
 
 
 
@@ -222,3 +229,15 @@ the confirmed requirements and can be reviewed, selected, or removed later.
 118. The system could protect project data from unauthorised access.
 119. The system could securely store user authentication information.
 120. The system could automatically sign out inactive users after a configurable period.
+
+## Confirmed AI Suggestion Requirements
+
+1. The system shall allow a user to provide a prompt requesting task additions, edits, or deletions on a selected board.
+2. The system shall send the selected board as JSON with the prompt to the configured AI provider.
+3. The system shall allow a user to save and update a project description on each board.
+4. The system shall include the saved project description as context in AI suggestion requests.
+5. The system shall limit AI task edits to titles and descriptions and shall not allow AI to change stages or assignees.
+6. The system shall visually distinguish additions in green, edits in blue, and deletions in red.
+7. The system shall allow the user to apply or dismiss each suggestion independently or apply all pending suggestions together.
+8. The system shall ask for confirmation before applying any batch that includes task deletions.
+9. The system shall save accepted suggestions to the user's board and leave dismissed suggestions out of it.

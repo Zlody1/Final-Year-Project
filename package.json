@@ -4,6 +4,7 @@
     "git": "^0.1.5"
   },
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test:ai": "node scripts/test-ai.js"
   }
 }
