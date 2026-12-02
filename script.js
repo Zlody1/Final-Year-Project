@@ -25,6 +25,13 @@ function createJoinCode() {
   return `JOIN-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 }
 
+function createId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.crypto.randomUUID();
+  }
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
 function getCurrentOwnerId() {
   return currentUser?.id || localOwnerId;
 }
@@ -63,7 +70,7 @@ function populateResponsibleUsers(selectedName = '') {
 function getStoredUserId() {
   let userId = localStorage.getItem(userIdStorageKey);
   if (!userId) {
-    userId = `user-${crypto.randomUUID()}`;
+    userId = `user-${createId()}`;
     localStorage.setItem(userIdStorageKey, userId);
   }
   return userId;
@@ -696,7 +703,7 @@ async function requestBoardSuggestions(prompt) {
     body: JSON.stringify({ prompt, board: activeBoard }),
   });
   suggestionsBoardId = activeBoard.id;
-  boardSuggestions = response.suggestions.map((suggestion) => ({ ...suggestion, id: crypto.randomUUID() }));
+  boardSuggestions = response.suggestions.map((suggestion) => ({ ...suggestion, id: createId() }));
   renderBoard();
   return boardSuggestions.length;
 }
